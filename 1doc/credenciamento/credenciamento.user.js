@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         1Doc - Credenciamento de Professores
 // @namespace    http://tampermonkey.net/
-// @version      0.8.2
+// @version      0.9.0
 // @description  Painel de conferência de credenciamento: extrai dados, aplica marcador e copia para planilha.
 // @author       Raul Cabral
 // @match        https://*.1doc.com.br/*
@@ -2665,9 +2665,23 @@
             _deveAplicarMarcadoresResposta = deveAplicarMarcadores;
             salvarProgresso();
 
-            // 3. Executar Fase 1 do fluxo de conclusão:
-            //    fechar modal → clicar "Responder" → inserir modelo → selecionar destinatário → exibir aviso
+            // 3. Copiar os dados já agora (e não só no envio da resposta), para o operador
+            //    não esquecer de colar. Síncrono: ainda dentro do gesto do clique em "Concluir".
+            let copiou = false;
+            try {
+                escreverClipboardSync(prepararDadosClipboard());
+                copiou = true;
+            } catch (err) {
+                console.error('[credenciamento] Erro ao copiar dados:', err);
+                alert('Erro ao copiar para a área de transferência.\n\nReabra o painel e use o botão de copiar.\n\n' + err.message);
+            }
+
+            // 4. Executar Fase 1 do fluxo de conclusão:
+            //    fechar modal → clicar "Responder" → exibir aviso → marcar "Arquivar"
             executarFase1Conclusao();
+
+            // 5. Trazer a planilha para a frente; a resposta espera pronta no protocolo
+            if (copiou) window.open(PLANILHA_URL, 'cred-planilha');
 
         } catch (error) {
             console.error('Erro ao concluir:', error);
@@ -2719,6 +2733,7 @@
      * - Fecha o modal de credenciamento
      * - Clica no botão nativo "Responder"
      * - Exibe dialog de aviso ao usuário
+     * - Marca o checkbox "Arquivar" do formulário de resposta
      *
      * A escolha do modelo de mensagem e do destinatário fica por conta do
      * usuário: a ordem dos modelos no dropdown do TinyMCE muda com o tempo e a
@@ -2745,6 +2760,15 @@
 
         // 4. Exibir aviso para o usuário escolher o modelo, o destinatário e verificar o protocolo
         mostrarDialogVerificarMensagens();
+
+        // 5. Marcar "Arquivar" (sem "Parar de acompanhar") no formulário de resposta.
+        //    click() em vez de checked=true, para disparar os handlers nativos.
+        const chkArquivar = await aguardarElemento('input.marcar_resolvido', 8000, el => el.offsetParent !== null);
+        if (!chkArquivar) {
+            console.warn('[credenciamento] Checkbox "Arquivar" não encontrado no formulário de resposta.');
+        } else if (!chkArquivar.checked) {
+            chkArquivar.click();
+        }
     }
 
     /**
@@ -3137,23 +3161,12 @@
     observerUI.observe(document.body, { childList: true, subtree: true });
 
     // Intercepta o clique no botão nativo de envio da resposta (Fase 2 do fluxo de conclusão).
-    // Aguarda o dialog de confirmação (#sim), aplica "Conferido", copia e abre a planilha;
-    // só então confirma automaticamente o envio.
+    // Aguarda o dialog de confirmação (#sim), aplica "Conferido", confirma o envio
+    // e fecha a janela. A cópia para a planilha já aconteceu na Fase 1.
     document.body.addEventListener('click', async function(e) {
         if (!aguardandoEnvioResposta) return;
         const btnEnviar = e.target.closest('#enviar_documento');
         if (!btnEnviar) return;
-
-        // Gravar clipboard IMEDIATAMENTE, antes de qualquer await.
-        // O execCommand('copy') exige que o gesto do usuário ainda esteja ativo na call stack.
-        // Qualquer await (mesmo aguardarElemento) descarta esse contexto de gesto.
-        let dadosClipboard = null;
-        try {
-            dadosClipboard = prepararDadosClipboard();
-            escreverClipboardSync(dadosClipboard);
-        } catch (err) {
-            console.error('[credenciamento] Erro ao preparar clipboard:', err);
-        }
 
         // Aguardar o dialog de confirmação nativo (#sim) aparecer
         const btnSim = await aguardarElemento('#sim', 8000);
@@ -3175,30 +3188,10 @@
         // Confirmar o envio da resposta
         btnSim.click();
 
-        // Arquivar o protocolo automaticamente após o envio da resposta
-        // (aguarda o 1Doc processar o envio antes de tentar arquivar)
-        await new Promise(r => setTimeout(r, 1500));
-        const btnArquivar = document.querySelector('button.botao_flutuante_3.bf_v_3[title="Arquivar"]')
-                         || document.querySelector('button[title="Arquivar"].botao_flutuante_3');
-        if (btnArquivar) {
-            btnArquivar.click();
-            const btnSimArq = await aguardarElemento('#sim', 5000);
-            if (btnSimArq) {
-                btnSimArq.click();
-            } else {
-                console.warn('[credenciamento] Dialog de confirmação do Arquivar não apareceu.');
-            }
-        } else {
-            console.warn('[credenciamento] Botão Arquivar não encontrado — pulando arquivamento automático.');
-        }
-
-        // Abrir/alternar para a aba da planilha de controle
-        window.open(PLANILHA_URL, 'cred-planilha');
-
         // Fechar a janela do protocolo (aberta pelo inbox via window.open):
         // ao fechar, o usuário volta para o inbox, que continua na janela de origem.
-        // Aguarda o 1Doc processar o arquivamento antes de encerrar a janela.
-        await new Promise(r => setTimeout(r, 1500));
+        // Aguarda o 1Doc processar o envio (o arquivamento vai junto, pelo checkbox "Arquivar").
+        await new Promise(r => setTimeout(r, 3000));
         fecharJanelaProtocolo();
     }, true); // capture phase: garante execução antes dos handlers nativos do 1Doc
 

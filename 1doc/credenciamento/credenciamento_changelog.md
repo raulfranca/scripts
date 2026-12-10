@@ -11,6 +11,20 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [0.9.0] — 2026-12-10
+
+### Adicionado
+
+- **Checkbox "Arquivar" marcado automaticamente** no formulário de resposta (sem "Parar de acompanhar"). O operador pode desmarcar antes de enviar.
+
+### Alterado
+
+- **Cópia para a planilha antecipada:** ao clicar em "Concluir", os dados já são copiados e a planilha vem para a frente, antes da resposta ao protocolo. O envio da resposta não copia nem abre mais a planilha.
+
+### Removido
+
+- Clique automático no botão "Arquivar" depois do envio, substituído pelo checkbox.
+
 ## [0.8.2] — 2026-12-10
 
 ### Corrigido

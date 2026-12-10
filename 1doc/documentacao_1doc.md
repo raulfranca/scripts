@@ -137,6 +137,7 @@ Detalhes que evitam retrabalho:
 * **Select2 de destinatário:** `#id_setor_responde` (select oculto); `#s2id_id_setor_responde .select2-choice` (trigger visual).
 * **Editor de mensagem:** TinyMCE — acessar via `window.tinymce.activeEditor` (ver seção 5.8).
 * **Botão Enviar:** `#enviar_documento` — clique após preencher destinatário e mensagem.
+* **Checkbox "Arquivar" junto da resposta:** `input.marcar_resolvido` (`label.marcar1`). O de "Arquivar + Parar de acompanhar" é `input.nao_acompanhar` (`label.marcar2`, oculto por padrão). Usar `.click()` para disparar os handlers nativos.
 * **Confirmação pós-envio:** modal com `#sim` (mesma mecânica do arquivamento).
 
 ### Modal de Revisão de Anexos (Tabela)
