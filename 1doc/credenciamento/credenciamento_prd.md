@@ -9,7 +9,7 @@
 **Domínio (`@match`):** `https://*.1doc.com.br/*`
 **Permissões (`@grant`):** `GM_addStyle`
 **Update/Download URL:** `https://raw.githubusercontent.com/raulfranca/scripts/main/1doc/credenciamento/credenciamento.user.js`
-**Versão atual:** `0.8.2`
+**Versão atual:** `0.9.0`
 **Changelog:** [credenciamento_changelog.md](credenciamento_changelog.md)
 
 > **Versionamento:** este campo reflete o que está publicado (branch `main`) **deste script** — cada script da pasta tem sua própria linha SemVer e seu próprio changelog. Alterado somente mediante instrução explícita do usuário — nunca por iniciativa do agente de IA.
@@ -253,9 +253,10 @@ Após validação bem-sucedida, o script:
 1. **Aplica marcador de resultado:** se algum documento foi marcado Não em `avaliacoesDocs`, aplica o marcador **"Inabilitado"**; caso contrário, aplica **"Habilitado"**. O marcador oposto é removido.
 2. **Aplica marcador de credenciadora e ciclo:** usando `trocarMarcador` e `aplicarMarcadorCiclo`.
 3. **Marca como concluído e salva o progresso** (inclui flag `_deveAplicarMarcadoresResposta` para a Fase 2).
-4. **Fecha o modal** de credenciamento.
+4. **Copia os dados do candidato** para o clipboard (HTML + TSV), **fecha o modal** de credenciamento e **traz a planilha para a frente** (`window.open(PLANILHA_URL, 'cred-planilha')`), para o operador colar antes de responder. Se a cópia falhar, avisa e não abre a planilha.
 5. **Clica automaticamente no botão nativo "Responder"** (`button.botao_flutuante_0.bf_v_1.btn-info[rel="1"]`).
 6. **Exibe um dialog** de aviso pedindo que o usuário: selecione o destinatário no campo "Para" (o dialog mostra o e-mail extraído do candidato), insira o modelo de mensagem pelo botão de modelos do editor e verifique se o(a) candidato(a) fez mais alguma pergunta no protocolo antes de enviar.
+7. **Marca o checkbox "Arquivar"** (`input.marcar_resolvido`) do formulário de resposta, sem marcar "Arquivar + Parar de acompanhar" (`input.nao_acompanhar`). O operador pode desmarcar.
 
 > **A escolha do modelo de mensagem e do destinatário é do usuário — o script não seleciona nenhum dos dois.** Até a versão 0.6.2 o script clicava em "Inserir modelos" (`#mceu_11-open`) e escolhia `[CRED-CHP014] Insc. recebida` automaticamente. Isso foi removido em 0.6.3: a ordem e a composição dos modelos no dropdown do TinyMCE mudam com o tempo, e a seleção automática corria o risco de inserir a mensagem errada no protocolo do candidato.
 
@@ -269,11 +270,8 @@ Um listener em `document.body` (capture phase) intercepta o clique em `#enviar_d
 
 1. **Aguarda o dialog de confirmação nativo** (`#sim`) aparecer (polling, timeout 8s).
 2. **Aplica marcador "Conferido"** (se `_deveAplicarMarcadoresResposta`).
-3. **Copia os dados do candidato** para o clipboard (HTML + TSV, 40 colunas).
-4. **Clica em `#sim`** para confirmar o envio da resposta.
-5. **Arquiva o protocolo automaticamente:** aguarda 1,5s (para o 1Doc processar o envio), clica no botão nativo "Arquivar" (`button.botao_flutuante_3.bf_v_3[title="Arquivar"]`) e confirma o dialog `#sim`. Se o botão não for encontrado, registra `console.warn` e continua.
-6. **Abre/alterna para a aba da planilha** (`window.open(PLANILHA_URL, 'cred-planilha')`).
-7. **Fecha a janela do protocolo** (`fecharJanelaProtocolo()`), após aguardar 1,5s para o 1Doc processar o arquivamento. A janela foi aberta pelo `inbox.user.js` via `window.open('cred-protocolo')`, então o navegador permite fechá-la por script e o usuário volta ao inbox, que continua aberto na janela de origem. **O script não navega para outra URL ao final do fluxo.** Se o protocolo tiver sido aberto no próprio tab (opção "Dividir tela" desativada), o navegador bloqueia o `window.close()` — nesse caso o script apenas registra `console.warn` e não redireciona.
+3. **Clica em `#sim`** para confirmar o envio da resposta. O arquivamento vai junto, pelo checkbox marcado na Fase 1.
+4. **Fecha a janela do protocolo** (`fecharJanelaProtocolo()`), após aguardar 3s para o 1Doc processar o envio. A janela foi aberta pelo `inbox.user.js` via `window.open('cred-protocolo')`, então o navegador permite fechá-la por script e o usuário volta ao inbox, que continua aberto na janela de origem. **O script não navega para outra URL ao final do fluxo.** Se o protocolo tiver sido aberto no próprio tab (opção "Dividir tela" desativada), o navegador bloqueia o `window.close()` — nesse caso o script apenas registra `console.warn` e não redireciona.
 
 > O progresso no `localStorage` **não é apagado** após a cópia.\n>
 >
