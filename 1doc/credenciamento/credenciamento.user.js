@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         1Doc - Credenciamento de Professores
 // @namespace    http://tampermonkey.net/
-// @version      0.8.0
+// @version      0.8.2
 // @description  Painel de conferência de credenciamento: extrai dados, aplica marcador e copia para planilha.
 // @author       Raul Cabral
 // @match        https://*.1doc.com.br/*
@@ -50,7 +50,6 @@
     let aguardandoEnvioResposta = false; // true após Fase 1: aguardando o usuário clicar em "Responder"
     let _deveAplicarMarcadoresResposta = true; // armazena a escolha do usuário sobre marcadores para a Fase 2
     let cicloAtual = '';          // ciclo do protocolo ('01'–'10' ou '' se fora de intervalo)
-    let _credAnexosWin = null;    // referência à janela de anexos (popup separada)
 
     // Períodos de recebimento de inscrições (por ciclo)
     const CICLOS = [
@@ -701,10 +700,19 @@
     // conclusão e levaria o registro junto, repetindo a espera em todo protocolo.
     const LS_VIACEP_FALHOU = '1doc_cred_viacep_falhou';
 
-    /** GET com timeout. Retorna o JSON, ou null em 404. Lança erro em qualquer outra falha. */
+    /** GET com timeout. Retorna o JSON, ou null se o CEP não existir. Lança erro se o serviço falhar. */
     async function buscarJson(url, timeoutMs) {
         const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-        if (res.status === 404) return null;
+        if (res.status === 404) {
+            // A BrasilAPI responde 404 também quando as fontes dela estão fora do ar: só é
+            // "CEP inexistente" se ao menos uma fonte tiver conseguido consultar.
+            const corpo = await res.json().catch(() => null);
+            const fontes = (corpo && corpo.errors) || [];
+            if (fontes.length && !fontes.some(f => /inv[áa]lido|n[ãa]o encontrado/i.test(f.message || ''))) {
+                throw new Error(`Fontes de CEP fora do ar em ${url}`);
+            }
+            return null;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
         return res.json();
     }
@@ -928,11 +936,16 @@
 
             let buscaAtual = 0; // invalida respostas de buscas que já foram substituídas
 
+            const limparErroCep = () => {
+                const secaoCep = cepEl.closest('.cred-form-section');
+                if (secaoCep) secaoCep.querySelectorAll('.cred-alert-erro').forEach(el => el.remove());
+            };
+
             const buscarCep = async () => {
                 const estaBusca = ++buscaAtual;
                 const cepBuscado = cep;
                 const secaoCep = cepEl.closest('.cred-form-section');
-                if (secaoCep) secaoCep.querySelectorAll('.cred-alert-erro').forEach(el => el.remove());
+                limparErroCep();
                 bloquearCampos();
                 // Sem isto, uma busca que falhasse deixaria o endereço anterior no estado com os campos vazios
                 logradouro = ''; bairro = ''; cidade = '';
@@ -942,7 +955,7 @@
                 let msgErro = '';
                 try {
                     endereco = await consultarCep(cepBuscado);
-                    if (!endereco) msgErro = 'CEP não encontrado. Confira o número ou preencha o endereço manualmente.';
+                    if (!endereco) msgErro = `CEP ${cepBuscado.slice(0, 5)}-${cepBuscado.slice(5)} não encontrado. Confira o número ou preencha o endereço manualmente.`;
                 } catch (e) {
                     console.warn('[Credenciamento] Busca de CEP indisponível:', e);
                     msgErro = 'Busca de CEP indisponível no momento. Preencha o endereço manualmente.';
@@ -955,7 +968,13 @@
                 if (msgErro) {
                     const erro = document.createElement('div');
                     erro.className = 'cred-alert-erro';
-                    erro.textContent = msgErro;
+                    erro.textContent = msgErro + ' ';
+                    const btnRepetir = document.createElement('button');
+                    btnRepetir.type = 'button';
+                    btnRepetir.className = 'btn btn-mini';
+                    btnRepetir.textContent = 'Buscar novamente';
+                    btnRepetir.addEventListener('click', buscarCep);
+                    erro.appendChild(btnRepetir);
                     if (secaoCep) secaoCep.appendChild(erro);
                     return;
                 }
@@ -981,6 +1000,7 @@
                     buscarCep();
                 } else {
                     buscaAtual++; // CEP incompleto: descarta busca em andamento
+                    limparErroCep();
                     liberarCampos();
                 }
             });
@@ -1037,10 +1057,58 @@
     }
 
     /**
+     * Abre um anexo na metade direita da tela, sempre em uma única janela.
+     * A janela anterior é fechada e recriada, e não reaproveitada: o navegador só aplica
+     * posição e tamanho ao criar a janela, e ela pode ter sido movida ou maximizada.
+     */
+    function abrirAnexo(url) {
+        const metade = Math.floor(screen.availWidth / 2);
+        const esquerda = (screen.availLeft ?? 0) + metade;
+        const topo = screen.availTop ?? 0;
+        const opcoes = `popup,width=${metade},height=${screen.availHeight},left=${esquerda},top=${topo}`;
+
+        // URL vazia: localiza pelo nome uma janela já aberta (mesmo por outro protocolo) sem
+        // navegar nela, ou cria uma em branco já na posição certa.
+        let win = window.open('', 'cred-anexos', opcoes);
+        if (!win) return false;
+        let emBranco = false;
+        try { emBranco = win.location.href === 'about:blank'; } catch (_) { /* outro domínio: já tem anexo */ }
+
+        if (emBranco) {
+            win.moveTo(esquerda, topo);
+            win.resizeTo(metade, screen.availHeight);
+            win.location.replace(url);
+        } else {
+            win.close();
+            win = window.open(url, 'cred-anexos', opcoes);
+            if (!win) return false;
+        }
+        win.focus();
+        return true;
+    }
+
+    /**
+     * Intercepta os cliques em anexos do painel. Usa delegação no modal (fase de captura), e não
+     * um handler por link: o 1Doc recarrega a tabela via AJAX e os links novos ficariam sem handler.
+     */
+    function registrarAberturaAnexos(modal) {
+        if (modal.dataset.credAnexosOk) return;
+        modal.dataset.credAnexosOk = '1';
+        modal.addEventListener('click', (e) => {
+            const link = e.target.closest('a[href*="pg=doc/anexo"], td.menor > a[target="_blank"]');
+            if (!link) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!abrirAnexo(link.href)) console.warn('[Credenciamento] O navegador bloqueou a janela do anexo.');
+        }, true);
+    }
+
+    /**
      * Injeta header, bloco de info, formulário e botão copiar no modal nativo.
      * Usa atributo data-cred-injetado como guard contra duplicação.
      */
     function injetarControlesNoModal(modal) {
+        registrarAberturaAnexos(modal);
         if (modal.getAttribute('data-cred-injetado') === 'true') {
             // Já injetado — mas o AJAX do 1Doc pode ter destruído conteúdo do modal-body.
             // Re-injetar elementos dependentes da tabela AJAX (formulário, ficha, outros anexos).
@@ -1221,29 +1289,6 @@
             if (progressoSalvo) restaurarProgresso(progressoSalvo);
         }
 
-        // Abrir links de anexo numa janela separada (popup).
-        // 1.º clique: abre janela nova; seguintes: abrem abas dentro dela.
-        // Usa onclick direto (não delegation) para garantir que o handler sobrescreve
-        // qualquer comportamento existente e não depende de propagação de evento.
-        modal.querySelectorAll('a[href*="pg=doc/anexo"]').forEach(a => {
-            a.onclick = function(e) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                const url = this.href;
-                try {
-                    if (_credAnexosWin && !_credAnexosWin.closed) {
-                        _credAnexosWin.open(url, '_blank');
-                        _credAnexosWin.focus();
-                        return;
-                    }
-                } catch (_) { /* referência inválida, criar nova janela */ }
-                const sw = screen.availWidth, sh = screen.availHeight;
-                const sl = screen.availLeft  ?? 0, st = screen.availTop ?? 0;
-                const metade = Math.floor(sw / 2);
-                _credAnexosWin = window.open(url, 'cred-anexos',
-                    'width=' + metade + ',height=' + sh + ',left=' + (sl + metade) + ',top=' + st);
-            };
-        });
     }
 
     /**

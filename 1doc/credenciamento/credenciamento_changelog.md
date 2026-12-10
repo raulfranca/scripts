@@ -11,6 +11,23 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [0.8.2] — 2026-12-10
+
+### Corrigido
+
+- **Anexos abrindo em janela cheia:** agora abrem sempre na metade direita, em uma única janela que é substituída a cada clique (novas funções `abrirAnexo` e `registrarAberturaAnexos`). Havia duas causas: a partir do segundo anexo o script pedia uma aba dentro do popup, que não tem abas, e o Chrome a abria na janela principal; e, ao reabrir o painel, os links recarregados via AJAX ficavam sem o handler.
+
+### Removido
+
+- Variável de estado `_credAnexosWin`.
+
+## [0.8.1] — 2026-12-10
+
+### Corrigido
+
+- **Aviso de erro do CEP preso na tela:** some assim que o CEP é editado, mostra qual CEP foi consultado e traz um botão "Buscar novamente".
+- **Falha da BrasilAPI informada como "CEP não encontrado":** ela responde 404 também quando as fontes que consulta estão fora do ar. `buscarJson` agora só trata como inexistente se ao menos uma fonte conseguiu consultar; senão, informa busca indisponível.
+
 ## [0.8.0] — 2026-12-10
 
 ### Adicionado
