@@ -625,7 +625,15 @@ async function inflar(bytesComprimidos) {
 
 * Todo `fetch` a serviço externo deve ter timeout (`{ signal: AbortSignal.timeout(ms) }`). Sem ele, um servidor que não responde trava a interface por dezenas de segundos (caso real: ViaCEP fora do ar em 2026-12-10).
 * Havendo fallback, registre a falha para não repetir a espera. Use `localStorage` com a data do dia, **não** `sessionStorage`: a janela `cred-protocolo` é fechada a cada conclusão e o registro se perderia.
+* **BrasilAPI (CEP):** o 404 também aparece quando as fontes dela estão fora do ar. Confira as mensagens em `errors[]` antes de concluir que o CEP não existe.
 * Ao iniciar uma nova busca, limpe também as variáveis de estado, não só os campos da tela.
+
+### 5.13 Janela Única e Posicionada para Anexos
+
+* **Popup do Chrome não tem abas:** `popup.open(url, '_blank')` abre na janela principal, não no popup.
+* **Posição e tamanho só valem na criação:** reusar uma janela pelo nome ignora `left/width`, e `moveTo` lança `SecurityError` se ela exibir outro domínio. Para garantir a posição, feche e recrie.
+* **Recuperar janela sem ter a referência:** `window.open('', 'nome', opcoes)` devolve a existente sem navegar, ou cria uma em branco.
+* **Links dentro do modal:** use delegação no `#modal_aprovacao_anexos`. Handlers em cada link se perdem no reload AJAX.
 
 ## 6. Diretrizes de Layout e Estilo (UI/UX)
 
