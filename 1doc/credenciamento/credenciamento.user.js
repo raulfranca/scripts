@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         1Doc - Credenciamento de Professores
 // @namespace    http://tampermonkey.net/
-// @version      0.7.1
+// @version      0.8.0
 // @description  Painel de conferência de credenciamento: extrai dados, aplica marcador e copia para planilha.
 // @author       Raul Cabral
 // @match        https://*.1doc.com.br/*
@@ -38,10 +38,10 @@
     let celularDigitos = '';      // apenas os dígitos do celular
     let email = '';               // e-mail do candidato
     let cep = '';                 // CEP (apenas dígitos)
-    let logradouro = '';          // logradouro preenchido pelo ViaCEP
+    let logradouro = '';          // logradouro preenchido pela busca de CEP
     let numero = '';              // número do endereço (manual)
-    let bairro = '';              // bairro preenchido pelo ViaCEP
-    let cidade = '';              // cidade preenchida pelo ViaCEP
+    let bairro = '';              // bairro preenchido pela busca de CEP
+    let cidade = '';              // cidade preenchida pela busca de CEP
     let agenciaSantander = '';    // agência Santander (texto, exatamente 4 dígitos — preserva zeros à esquerda)
     let contaSantander = '';      // conta Santander (texto, 8 dígitos + verificador — preserva zeros à esquerda)
     let pisDigitos = '';          // apenas os dígitos do PIS/PASEP (11 chars)
@@ -694,6 +694,44 @@
         return temX ? fmt + '-X' : fmt;
     }
 
+    // ------------------------------------------
+    // Consulta de CEP: ViaCEP com fallback na BrasilAPI
+    // ------------------------------------------
+    // localStorage com a data, e não sessionStorage: a janela do protocolo é fechada a cada
+    // conclusão e levaria o registro junto, repetindo a espera em todo protocolo.
+    const LS_VIACEP_FALHOU = '1doc_cred_viacep_falhou';
+
+    /** GET com timeout. Retorna o JSON, ou null em 404. Lança erro em qualquer outra falha. */
+    async function buscarJson(url, timeoutMs) {
+        const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
+        return res.json();
+    }
+
+    /**
+     * Retorna { logradouro, bairro, cidade }, ou null se o CEP não existir.
+     * Lança erro se o serviço estiver indisponível. A primeira falha do ViaCEP no dia
+     * faz as consultas seguintes irem direto à BrasilAPI.
+     */
+    async function consultarCep(cepBuscado) {
+        const hoje = new Date().toDateString();
+        if (localStorage.getItem(LS_VIACEP_FALHOU) !== hoje) {
+            try {
+                const d = await buscarJson(`https://viacep.com.br/ws/${cepBuscado}/json/`, 4000);
+                if (!d) throw new Error('ViaCEP respondeu 404'); // CEP inexistente vem como { erro }
+                if (d.erro) return null;
+                return { logradouro: d.logradouro || '', bairro: d.bairro || '', cidade: d.localidade || '' };
+            } catch (e) {
+                console.warn('[Credenciamento] ViaCEP falhou; usando BrasilAPI pelo resto do dia:', e);
+                localStorage.setItem(LS_VIACEP_FALHOU, hoje);
+            }
+        }
+        const d = await buscarJson(`https://brasilapi.com.br/api/cep/v1/${cepBuscado}`, 8000);
+        if (!d) return null;
+        return { logradouro: d.street || '', bairro: d.neighborhood || '', cidade: d.city || '' };
+    }
+
     /**
      * Registra listeners dos campos do formulário (CPF, função, regiões).
      * Separado para poder ser chamado na reabertura do modal.
@@ -888,41 +926,63 @@
                 });
             };
 
+            let buscaAtual = 0; // invalida respostas de buscas que já foram substituídas
+
             const buscarCep = async () => {
+                const estaBusca = ++buscaAtual;
+                const cepBuscado = cep;
                 const secaoCep = cepEl.closest('.cred-form-section');
                 if (secaoCep) secaoCep.querySelectorAll('.cred-alert-erro').forEach(el => el.remove());
                 bloquearCampos();
+                // Sem isto, uma busca que falhasse deixaria o endereço anterior no estado com os campos vazios
+                logradouro = ''; bairro = ''; cidade = '';
+                atualizarBotaoConcluir();
+
+                let endereco = null;
+                let msgErro = '';
                 try {
-                    const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
-                    const data = await res.json();
-                    if (data.erro) throw new Error('CEP não encontrado');
-                    logradouro = data.logradouro || '';
-                    bairro = data.bairro || '';
-                    cidade = data.localidade || '';
-                    liberarCampos();
-                    const logEl = document.getElementById('cred-logradouro');
-                    const baiEl = document.getElementById('cred-bairro');
-                    const cidEl = document.getElementById('cred-cidade');
-                    if (logEl) logEl.value = logradouro;
-                    if (baiEl) baiEl.value = bairro;
-                    if (cidEl) cidEl.value = cidade;
-                    atualizarBotaoConcluir();
-                    const numEl = document.getElementById('cred-numero');
-                    if (numEl) numEl.focus();
-                } catch (_) {
-                    liberarCampos();
+                    endereco = await consultarCep(cepBuscado);
+                    if (!endereco) msgErro = 'CEP não encontrado. Confira o número ou preencha o endereço manualmente.';
+                } catch (e) {
+                    console.warn('[Credenciamento] Busca de CEP indisponível:', e);
+                    msgErro = 'Busca de CEP indisponível no momento. Preencha o endereço manualmente.';
+                }
+
+                if (estaBusca !== buscaAtual) return; // busca mais nova assumiu os campos
+                liberarCampos();
+                if (cep !== cepBuscado) return;       // protocolo mudou durante a busca
+
+                if (msgErro) {
                     const erro = document.createElement('div');
                     erro.className = 'cred-alert-erro';
-                    erro.textContent = 'CEP inválido ou não encontrado. Preencha o endereço manualmente.';
+                    erro.textContent = msgErro;
                     if (secaoCep) secaoCep.appendChild(erro);
+                    return;
                 }
+                logradouro = endereco.logradouro;
+                bairro = endereco.bairro;
+                cidade = endereco.cidade;
+                const logEl = document.getElementById('cred-logradouro');
+                const baiEl = document.getElementById('cred-bairro');
+                const cidEl = document.getElementById('cred-cidade');
+                if (logEl) logEl.value = logradouro;
+                if (baiEl) baiEl.value = bairro;
+                if (cidEl) cidEl.value = cidade;
+                atualizarBotaoConcluir();
+                const numEl = document.getElementById('cred-numero');
+                if (numEl) numEl.focus();
             };
 
             cepEl.addEventListener('input', (e) => {
                 const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
                 cep = digits;
                 e.target.value = digits.length > 5 ? digits.slice(0,5) + '-' + digits.slice(5) : digits;
-                if (digits.length === 8) buscarCep();
+                if (digits.length === 8) {
+                    buscarCep();
+                } else {
+                    buscaAtual++; // CEP incompleto: descarta busca em andamento
+                    liberarCampos();
+                }
             });
         }
 

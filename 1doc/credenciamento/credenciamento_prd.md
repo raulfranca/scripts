@@ -9,7 +9,7 @@
 **Domínio (`@match`):** `https://*.1doc.com.br/*`
 **Permissões (`@grant`):** `GM_addStyle`
 **Update/Download URL:** `https://raw.githubusercontent.com/raulfranca/scripts/main/1doc/credenciamento/credenciamento.user.js`
-**Versão atual:** `0.7.1`
+**Versão atual:** `0.8.0`
 **Changelog:** [credenciamento_changelog.md](credenciamento_changelog.md)
 
 > **Versionamento:** este campo reflete o que está publicado (branch `main`) **deste script** — cada script da pasta tem sua própria linha SemVer e seu próprio changelog. Alterado somente mediante instrução explícita do usuário — nunca por iniciativa do agente de IA.
@@ -91,7 +91,7 @@ Agilizar e padronizar o processo de credenciamento de professores substitutos an
     * **Endereço** — campos dispostos em duas linhas:
       * **Linha 1:** CEP (máscara `00000-000`, 8 dígitos), Logradouro, Número.
       * **Linha 2:** Bairro, Cidade.
-      * Ao sair do campo CEP (`blur`), se tiver 8 dígitos, o script faz um `fetch` para `https://viacep.com.br/ws/{CEP}/json/` e preenche automaticamente Logradouro, Bairro e Cidade. Número permanece vazio para preenchimento manual. Se a resposta contiver `erro: true` ou a requisição falhar, exibe `.cred-alert-erro` na seção. Todos os campos permanecem editáveis.
+      * Ao digitar o 8º dígito do CEP, o script consulta o ViaCEP (`https://viacep.com.br/ws/{CEP}/json/`, timeout de 4s) e, se ele falhar, a BrasilAPI (`https://brasilapi.com.br/api/cep/v1/{CEP}`, timeout de 8s). Após a primeira falha do ViaCEP, as buscas vão direto à BrasilAPI pelo resto do dia (`localStorage`: `1doc_cred_viacep_falhou`). Cada busca descarta o endereço anterior e preenche automaticamente Logradouro, Bairro e Cidade. Número permanece vazio para preenchimento manual. Se o CEP não existir ou os serviços estiverem indisponíveis, exibe em `.cred-alert-erro` uma mensagem específica para cada caso. Todos os campos permanecem editáveis.
     * **Celular** — input com máscara progressiva; 10 dígitos → `(00) 0000-0000`; 11 dígitos → `(00) 00000-0000`. Armazena só dígitos em `celularDigitos`. **Extração automática:** se `.media-body .media-text .ind_tel` existir na primeira mensagem do protocolo, o campo é preenchido automaticamente. Campo sempre editável.
     * **E-mail** — input de texto. **Extração automática:** o texto direto de `.media-body .media-text` (excluindo `<span>` filhos como `.ind_tel` e `.ind_documento`) é usado se contiver um e-mail válido. Campo sempre editável. **Validação de formato** ao copiar: o regex `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` é aplicado; campo é **opcional**, mas se preenchido precisa ser válido.
     * **Dados da Conta Santander** — subseção com título no padrão de "Endereço" (`label.cred-section-label`). Contém dois campos **opcionais** (é possível concluir com ambos vazios), ambos gravados como **texto** para preservar zeros à esquerda. Quando preenchidos, precisam estar completos:
@@ -144,11 +144,11 @@ Campos salvos no progresso:
 | `estadoCivil` | `string` | Resetado (vazio) a cada protocolo |
 | `celularDigitos` | `string` (só dígitos) | Resetado a cada protocolo; preenchido por extração automática se disponível |
 | `email` | `string` | Resetado a cada protocolo; preenchido por extração automática se disponível |
-| `cep` | `string` (só dígitos) | Resetado a cada protocolo; autopreenchimento via ViaCEP |
-| `logradouro` | `string` | Resetado a cada protocolo; autopreenchido pelo ViaCEP |
+| `cep` | `string` (só dígitos) | Resetado a cada protocolo; autopreenchimento do endereço via ViaCEP/BrasilAPI |
+| `logradouro` | `string` | Resetado a cada protocolo; autopreenchido pela busca de CEP |
 | `numero` | `string` | Resetado a cada protocolo; preenchimento manual |
-| `bairro` | `string` | Resetado a cada protocolo; autopreenchido pelo ViaCEP |
-| `cidade` | `string` | Resetado a cada protocolo; autopreenchido pelo ViaCEP |
+| `bairro` | `string` | Resetado a cada protocolo; autopreenchido pela busca de CEP |
+| `cidade` | `string` | Resetado a cada protocolo; autopreenchido pela busca de CEP |
 | `agenciaSantander` | `string` (texto, 4 dígitos) | Resetado a cada protocolo; preserva zeros à esquerda; não presume zeros |
 | `contaSantander` | `string` (texto, 9 dígitos) | Resetado a cada protocolo; máscara `XXXXXXXX-X`; preserva zeros à esquerda |
 | `pisDigitos` | `string` (só dígitos) | Resetado a cada protocolo; máscara `000.00000.00-0` (11 dígitos); campo movido para junto do anexo VI |
