@@ -6,6 +6,7 @@
 scripts/
 └── 1doc/
     ├── documentacao_1doc.md          # Boas práticas para scripts 1Doc
+    ├── 1docpower.user.js             # Suíte de ferramentas gerais (+ _prd.md e _changelog.md)
     ├── sme_ass.user.js
     ├── sme_ass_prd.md
     └── credenciamento/
