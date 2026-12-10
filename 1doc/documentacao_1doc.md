@@ -57,6 +57,7 @@ O 1Doc possui uma estrutura DOM complexa e, por vezes, poluída. Abaixo estão o
 
 * **`.btn-group-tags`**: Container excelente para injetar novos botões no cabeçalho de um documento. Deve ser usado com `.parentNode.insertBefore(novoElemento, tagsBtnGroup)` para garantir o alinhamento correto.
 * **`#painel_setor`** ou verificação de URL `pg=doc/ver`: Indica que o usuário está visualizando a página de um documento/protocolo específico.
+* **Menu superior:** `#topo ul.nav > li.dropdown` (`#li_inbox`, `#li_novo`, `#li_listar`, `#li_estrutura`). Item novo: `a.lif.dropdown-toggle[data-toggle=dropdown]` + `ul.dropdown-menu`; o Bootstrap da página cuida da abertura. O dropdown é **escuro** (texto branco, 12px). Para manter aberto ao clicar numa opção, `stopPropagation` no `ul`.
 * **Botão Voltar:** `.icon-chevron-left` (Geralmente contido em um `<a>` ou `<button>`).
 
 ### Página do Inbox (`pg=painel/listar`)
@@ -67,6 +68,13 @@ O 1Doc possui uma estrutura DOM complexa e, por vezes, poluída. Abaixo estão o
 * **Interceptação de cliques:** Use `e.target.closest('td[data-href]')` no listener da `<tr>` para identificar se o clique ocorreu em uma célula de protocolo; caso retorne `null`, ignore o evento. Combine com `e.preventDefault()` e `e.stopPropagation()` para suprimir a navegação padrão.
 * **MutationObserver para carregamento incremental:** O inbox pode carregar mais linhas via scroll (paginação). Use `MutationObserver` em `document.body` com `{ childList: true, subtree: true }` e marque cada linha processada (ex: `dataset.credInboxOk = '1'`) para evitar listeners duplicados. Neste contexto, o `MutationObserver` é preferível ao `setInterval` porque as linhas chegam em lote via DOM insertion, não por alteração de conteúdo de elementos existentes.
 * **Janela controlada (divisão de tela):** Protocolos devem ser abertos via `window.open('cred-protocolo', ...)` em vez de deixar o browser navegar diretamente. Isso permite posicionar e redimensionar a janela programaticamente (o browser não permite controlar janelas abertas diretamente pelo usuário). Reutilize uma referência `let protocoloWin` no escopo da IIFE — se a janela ainda está aberta, redirecione com `protocoloWin.location.href`; caso contrário, recrie com `window.open`.
+
+* **Linhas não lidas não têm checkbox:** `tr.nao_lido` traz só `&nbsp;` em `td.primeira_coluna`; nas lidas há `label.checkbox > input.emissao_acao[name="emissao_selecionada[]"]`, cujo `value` é o número do `id` da linha. A restrição é **só visual**: o servidor aceita arquivar ids não lidos (testado em 2026-12-10). O documento vai para Arquivados ainda como não lido.
+* **Arquivar em lote (nativo):** `#emissao_arquivar` abre `#modal_arquivar_desinscrever`; `.opcao_arquivar` coleta os `value` de `#tab_{caixa} .table input[type=checkbox]:checked` e faz GET em `link.php` (`chamada=emissoesArquivar`, `desinscrever=0|1`); retorno `"0"` = sucesso. Os handlers são delegados no `document`, então um checkbox injetado com a mesma marcação funciona sem código extra. **Cuidado:** não injetar outros `input[type=checkbox]` nessa tabela — o `value` seria enviado como id.
+* **Barra de ações da lista:** `.barra > .barra_p1` contém `.checkbox_barra` (selecionar todos), `.grupo_acoes` (arquivar/marcar) **e o próprio `#modal_arquivar_desinscrever`**. Não aplicar `position: fixed/sticky`, `transform` ou `z-index` na `.barra`/`.barra_p1`: criam stacking context e o modal fica atrás do backdrop. Para flutuar, envolver só os dois controles (os handlers sobrevivem a mover os nós).
+* **Estados de leitura da linha:** `nao_lido` (ninguém do setor leu; cinza escuro, sem checkbox) e `eu_nao_li` (o setor leu, o usuário não; cinza claro, com checkbox). Sem essas classes, a linha fica branca — a cor vem só delas.
+* **Marcar como lido sem abrir:** não há ação nativa. A leitura é registrada pelo servidor ao gerar `pg=doc/ver`; `fetch(dataHref, { method: 'HEAD' })` registra sem baixar a página (~2 MB). Um GET abortado no meio deixa a linha em `eu_nao_li`. Tratar `resposta.redirected` como falha (sessão expirada). Testado em 2026-12-10 com circulares e protocolos.
+* **Tipo do documento:** parâmetro `itd` no `data-href` da linha (2 = Circular, 5 = Protocolo, 1 = Memorando). Preferir ao texto: em `pg=doc/listar` a linha mostra só o número.
 
 ### Extração de Dados do Documento
 
