@@ -11,6 +11,18 @@ e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [0.8.0] — 2026-12-10
+
+### Adicionado
+
+- **Fallback da busca de CEP na BrasilAPI (novas funções `consultarCep` e `buscarJson`):** se o ViaCEP falhar ou não responder em 4 segundos, o endereço é buscado na BrasilAPI. A falha é registrada no `localStorage` (`1doc_cred_viacep_falhou`) e, pelo resto do dia, as buscas vão direto à BrasilAPI. No dia seguinte o ViaCEP volta a ser tentado.
+
+### Corrigido
+
+- **Campos de endereço presos em "Carregando...":** as consultas agora têm timeout (4s no ViaCEP, 8s na BrasilAPI).
+- **Endereço anterior mantido após uma busca que falhava:** os campos ficavam vazios na tela, mas o estado guardava o endereço do CEP anterior, que podia ir para a planilha. O estado agora é limpo a cada nova busca, e respostas de buscas já substituídas são descartadas.
+- **Mensagem de erro do CEP:** distingue "CEP não encontrado" de "busca indisponível".
+
 ## [0.7.1] — 2026-09-11
 
 ### Corrigido

@@ -621,6 +621,12 @@ async function inflar(bytesComprimidos) {
 
 > **Verificação fora do navegador:** Node (`v18+`) tem `DecompressionStream` nativo mas **não** tem `DOMParser`. Para validar a camada binária (ZIP + inflate) sem depender do navegador, rode o código de leitura do ZIP verbatim em Node e compare tamanhos/conteúdo com o que `zipfile`/`xml.etree` do Python (biblioteca padrão) extraem do mesmo arquivo — cobre o código mais arriscado (parsing binário manual) com uma referência independente. A camada de regras de negócio (mapeamento de colunas, filtros) pode ser replicada 1:1 em Python para conferir os totais, já que ambos os ambientes andam a mesma árvore XML padrão.
 
+### 5.12 APIs Externas: Timeout, Fallback e Memória da Falha
+
+* Todo `fetch` a serviço externo deve ter timeout (`{ signal: AbortSignal.timeout(ms) }`). Sem ele, um servidor que não responde trava a interface por dezenas de segundos (caso real: ViaCEP fora do ar em 2026-12-10).
+* Havendo fallback, registre a falha para não repetir a espera. Use `localStorage` com a data do dia, **não** `sessionStorage`: a janela `cred-protocolo` é fechada a cada conclusão e o registro se perderia.
+* Ao iniciar uma nova busca, limpe também as variáveis de estado, não só os campos da tela.
+
 ## 6. Diretrizes de Layout e Estilo (UI/UX)
 
 Para manter a consistência visual, os elementos injetados devem parecer nativos do 1Doc ou usar padrões neutros e modernos. Utilize `GM_addStyle` para injetar CSS.

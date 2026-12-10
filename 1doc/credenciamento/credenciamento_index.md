@@ -28,10 +28,10 @@
 | `email` | `string` | por candidato | E-mail do candidato |
 | `pisDigitos` | `string` | por candidato | Apenas dígitos do PIS/PASEP/NIT/NIS (11 chars); máscara `000.00000.00-0` |
 | `cep` | `string` | por candidato | Apenas dígitos do CEP (8 chars) |
-| `logradouro` | `string` | por candidato | Autopreenchido pelo ViaCEP; editável |
+| `logradouro` | `string` | por candidato | Autopreenchido pela busca de CEP; editável |
 | `numero` | `string` | por candidato | Número do endereço (preenchimento manual) |
-| `bairro` | `string` | por candidato | Autopreenchido pelo ViaCEP; editável |
-| `cidade` | `string` | por candidato | Autopreenchido pelo ViaCEP; editável |
+| `bairro` | `string` | por candidato | Autopreenchido pela busca de CEP; editável |
+| `cidade` | `string` | por candidato | Autopreenchido pela busca de CEP; editável |
 | `agenciaSantander` | `string` | por candidato | Agência Santander; **texto** (preserva zeros à esquerda). Exatamente 4 dígitos; não presume zeros |
 | `contaSantander` | `string` | por candidato | Conta Santander; **texto** (preserva zeros à esquerda). 8 dígitos + verificador (9); máscara `XXXXXXXX-X` |
 | `avaliacoesDocs` | `object` | por candidato | `{ 'I': true/false, 'II': true/false, ... }` — `true`=Sim, `false`=Não, ausente=pendente |
@@ -42,6 +42,7 @@
 | `CICLOS` | `object[]` | constante | Períodos de recebimento de inscrições por ciclo (`{ num, inicio, fim }`). Declarado no escopo de módulo (seção 1). |
 | `_salvarProgressoTimer` | `number\|null` | sessão | Timer ID do debounce de auto-save (300ms) |
 | `PROGRESSO_PREFIX` | `string` | constante | `'1doc_cred_progresso_'` — prefixo das chaves de progresso no localStorage |
+| `LS_VIACEP_FALHOU` | `string` | constante | `'1doc_cred_viacep_falhou'` — chave do localStorage com a data da última falha do ViaCEP |
 | `PROGRESSO_TTL_DIAS` | `number` | constante | `30` — dias após os quais entradas órfãs são removidas |
 
 ---
@@ -59,6 +60,8 @@
 | `sanitizarRG` | Normaliza o valor digitado no RG: mantém dígitos e um `X` final (maiúsculo), descarta `X` em outras posições; limita a 8 dígitos + `X`, ou 11 caracteres sem `X` (CPF no lugar do RG) |
 | `formatarRG` | Máscara progressiva do RG: `00.000.000-0` / `00.000.000-X`; usa formato de CPF (`000.000.000-00`) quando há mais de 9 dígitos e nenhum `X`. Usada pelo listener de digitação e por `restaurarProgresso` |
 | `registrarEventListenersFormulario` | Registra máscaras progressivas e handlers dos campos: CPF, RG (via `sanitizarRG`/`formatarRG`), Nacionalidade, Estado civil, Celular, E-mail, Função (toggle múltiplo), Regiões (toggle múltiplo). Auto-save delegado registrado em `#cred-form-container` **e** `#cred-ficha-campos` (os campos gerais foram movidos para fora do form-container) |
+| `consultarCep` | Busca o endereço no ViaCEP com fallback na BrasilAPI; após a primeira falha do ViaCEP no dia, vai direto à BrasilAPI. Retorna `{ logradouro, bairro, cidade }`, `null` (CEP inexistente) ou lança erro (indisponível). Chamada por `buscarCep`, interna a `registrarEventListenersFormulario` |
+| `buscarJson` | `fetch` com timeout; retorna o JSON, `null` em 404, ou lança erro |
 | `injetarControlesNoModal` | **Orquestrador principal**: injeta header, info-block, formulário, ficha, outros-anexos, botões Sim/Não e footer; guard via atributo `data-cred-injetado`; chama `resetarEstadoCandidato` e `executarFluxo` |
 | `moverFichaInscricao` | Remove linha "I - Ficha de Inscrição" da tabela nativa e a reposiciona como `<div id="cred-ficha-inscricao">` acima do formulário; chama `adicionarColunaStatusNaTabela` para categoria `'I'`; **move a linha de campos `#cred-ficha-campos` (Estado civil, Endereço, E-mail/Celular, Conta Santander, Função, Regiões) para dentro dessa subseção**, logo abaixo do anexo/aviso — mesmo padrão de II e VI |
 | `moverDocIdentidade` | Remove linha "II – Cópia de documento de Identidade..." da tabela nativa e a injeta como `<div id="cred-doc-identidade">` logo após o cabeçalho "Dados Pessoais" no `formContainer`; **move a linha de campos `#cred-identidade-campos` (CPF/RG/Nacionalidade/Data de Nascimento) para dentro dessa subseção**, logo abaixo do anexo — mesmo padrão de `moverDocPIS` (VI + número do PIS); chama `adicionarColunaStatusNaTabela` para categoria `'II'`; pula categoria II em `injetarBotoesCategorias` |
