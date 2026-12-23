@@ -92,8 +92,7 @@ Antes de qualquer implementação:
    - Buscar as funções no script via regex — não carregar o arquivo inteiro.
    - Carregar o script inteiro apenas se precisar entender o fluxo completo.
 4. **Para injeções em novos pontos do DOM do 1Doc:**
-   - **Não abrir** `1Doc - processo.mhtml` diretamente — o arquivo tem ~20 MB e satura o contexto.
-   - Usar `grep_search` com o termo próximo ao ponto de injeção (ex: `btn-group-tags`, `modal_aprovacao_anexos`) para extrair apenas o trecho relevante do HTML.
+   - Inspecionar a página real do 1Doc pelo navegador para localizar o ponto de injeção. Não salvar páginas do 1Doc neste repositório (contêm dados pessoais).
 
 ## Ambiente de Desenvolvimento (Windows)
 
